@@ -162,3 +162,83 @@ def event_overlaps(
     start_dt = to_comparable_datetime(ev["start"], tz)
     end_dt = to_comparable_datetime(ev["end"], tz)
     return end_dt > window_start and start_dt < window_end
+
+
+# The frontend's month view requests the whole visible grid, not just the
+# month: it starts on the first day of the week on or before the 1st (at most
+# 6 days earlier) and spans at most 6 weeks (ends at most 42 days after the
+# 1st). One extra day on each side absorbs a browser timezone that differs
+# from Home Assistant's.
+MONTH_VIEW_LEAD_DAYS = 7
+MONTH_VIEW_SPAN_DAYS = 43
+
+
+def cache_window(today: date, days_ahead: int) -> tuple[date, date, date]:
+    """Return ``(past_start, split, forward_end)`` dates for the event cache.
+
+    The cache is kept in two segments: the past segment
+    ``[past_start, split)`` and the forward segment ``[split, forward_end)``,
+    where ``split`` is today. Together they always contain the month grid of
+    the current month, whatever the first day of the week is, and reach at
+    least ``days_ahead`` days ahead.
+    """
+    first = today.replace(day=1)
+    past_start = first - timedelta(days=MONTH_VIEW_LEAD_DAYS)
+    forward_end = max(
+        today + timedelta(days=days_ahead),
+        first + timedelta(days=MONTH_VIEW_SPAN_DAYS),
+    )
+    return past_start, today, forward_end
+
+
+def cache_covers(
+    start: datetime,
+    end: datetime,
+    *,
+    past_start: datetime | None,
+    split: datetime | None,
+    forward_end: datetime | None,
+    past_ok: bool,
+    forward_ok: bool,
+) -> bool:
+    """Return True if the cached segments fully cover ``[start, end)``.
+
+    The part of the range before ``split`` needs the past segment and the
+    part after it needs the forward segment. Each needed segment must be
+    usable (loaded and not truncated) and the range must lie inside it.
+    A range starting before ``past_start`` is never covered: the cache holds
+    nothing older, so serving it from cache would silently drop events.
+    """
+    if split is None or forward_end is None:
+        return False
+    needs_past = start < split
+    needs_forward = end > split
+    past_fits = not needs_past or (
+        past_ok and past_start is not None and start >= past_start
+    )
+    forward_fits = not needs_forward or (forward_ok and end <= forward_end)
+    return past_fits and forward_fits
+
+
+def merge_event_lists(
+    past: list[dict[str, Any]], forward: list[dict[str, Any]], tz: tzinfo
+) -> list[dict[str, Any]]:
+    """Merge the two cached segments into one list sorted by start.
+
+    An event that spans the segment boundary is returned by both fetches;
+    it is kept once, identified by ``(uid, start)`` (occurrences of a
+    recurring event share the UID but differ in start).
+    """
+    seen: set[tuple[Any, Any]] = set()
+    merged: list[dict[str, Any]] = []
+    for events in (past, forward):
+        for ev in events:
+            uid = ev.get("uid")
+            if uid is not None:
+                key = (uid, ev.get("start"))
+                if key in seen:
+                    continue
+                seen.add(key)
+            merged.append(ev)
+    merged.sort(key=lambda ev: to_comparable_datetime(ev["start"], tz))
+    return merged

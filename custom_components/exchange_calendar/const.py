@@ -55,3 +55,9 @@ PLATFORMS = ["calendar"]
 
 # Minimum update interval
 MIN_UPDATE_INTERVAL = timedelta(minutes=1)
+
+# How often the past segment of the event cache (the earlier days of the
+# current month view) is re-fetched. It rarely changes, so it is refreshed
+# less often than the upcoming events; a day change or a change made from
+# Home Assistant triggers a re-fetch as well.
+PAST_SEGMENT_REFRESH = timedelta(minutes=30)

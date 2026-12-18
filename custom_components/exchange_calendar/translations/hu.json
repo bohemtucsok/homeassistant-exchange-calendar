@@ -128,6 +128,8 @@
           "useragent": "Egy\u00e9ni User-Agent (opcion\u00e1lis)"
         },
         "data_description": {
+          "days_to_fetch": "Meddig el\u0151re t\u00e1rolja az esem\u00e9nyeket a gyors\u00edt\u00f3t\u00e1r. Az aktu\u00e1lis h\u00f3napn\u00e9zetet mindig lefedi, \u00edgy a napt\u00e1rpanel a szerver lek\u00e9rdez\u00e9se n\u00e9lk\u00fcl ny\u00edlik meg.",
+          "max_events": "Napt\u00e1rank\u00e9nt a gyors\u00edt\u00f3t\u00e1r egy-egy szakasz\u00e1ra (a h\u00f3nap kor\u00e1bbi napjai / k\u00f6zelg\u0151 esem\u00e9nyek) vonatkoz\u00f3 korl\u00e1t. Ha egy napt\u00e1rban enn\u00e9l t\u00f6bb esem\u00e9ny van, a napt\u00e1rn\u00e9zetei \u00e9l\u0151 lek\u00e9rdez\u00e9sre v\u00e1ltanak; forgalmas napt\u00e1rn\u00e1l emeld az \u00e9rt\u00e9ket.",
           "calendars": "V\u00e1laszd ki, mely napt\u00e1raid jelenjenek meg entit\u00e1sk\u00e9nt. Minden kiv\u00e1lasztott napt\u00e1r k\u00fcl\u00f6n napt\u00e1r-entit\u00e1s lesz.",
           "useragent": "Egyes on-premise Exchange szerverek blokkolj\u00e1k az alap\u00e9rtelmezett exchangelib User-Agentet. Pl. 'Microsoft Outlook/16.0 (Android; en-US)'. A Home Assistant p\u00e9ld\u00e1ny \u00f6sszes EWS-kapcsolat\u00e1ra \u00e9rv\u00e9nyes. Hagyd \u00fcresen az alap\u00e9rtelmez\u00e9shez."
         }

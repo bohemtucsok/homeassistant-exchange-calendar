@@ -128,6 +128,8 @@
           "useragent": "Custom User-Agent (optional)"
         },
         "data_description": {
+          "days_to_fetch": "How far ahead events are cached. The cache always covers the whole current month view as well, so the calendar panel opens without querying the server.",
+          "max_events": "Per-calendar cap for each cached segment (earlier this month / upcoming). If a calendar has more events than this, its calendar views fall back to live server queries - raise the value for busy calendars.",
           "calendars": "Select which of your calendars are exposed as entities. Each selected calendar becomes its own calendar entity.",
           "useragent": "Some on-premise Exchange servers block the default exchangelib User-Agent. Set e.g. 'Microsoft Outlook/16.0 (Android; en-US)'. Applies to all EWS connections of this Home Assistant instance. Leave empty for the default."
         }

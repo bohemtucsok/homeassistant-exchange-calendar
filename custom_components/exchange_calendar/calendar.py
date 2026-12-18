@@ -28,7 +28,13 @@ from .const import (
     MAX_DESCRIPTION_LENGTH,
 )
 from .coordinator import ExchangeCalendarCoordinator
-from .event_utils import event_overlaps, normalize_event, to_comparable_datetime
+from .event_utils import (
+    cache_covers,
+    event_overlaps,
+    merge_event_lists,
+    normalize_event,
+    to_comparable_datetime,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -153,11 +159,27 @@ class ExchangeCalendarEntity(
     def _cache_covers(self, start_date: datetime, end_date: datetime) -> bool:
         """Return True if the coordinator cache fully covers the range."""
         coord = self.coordinator
-        if coord.window_start is None or coord.window_end is None:
-            return False
-        if coord.truncated.get(self._calendar_key):
-            return False
-        return start_date >= coord.window_start and end_date <= coord.window_end
+        key = self._calendar_key
+        return cache_covers(
+            start_date,
+            end_date,
+            past_start=coord.window_start,
+            split=coord.window_split,
+            forward_end=coord.window_end,
+            past_ok=key in coord.past_events
+            and not coord.past_truncated.get(key, False),
+            forward_ok=key in (coord.data or {})
+            and not coord.truncated.get(key, False),
+        )
+
+    def _cached_events(self) -> list[dict[str, Any]]:
+        """Return everything cached for this calendar (past + upcoming)."""
+        coord = self.coordinator
+        forward = (coord.data or {}).get(self._calendar_key, [])
+        past = coord.past_events.get(self._calendar_key, [])
+        if not past:
+            return forward
+        return merge_event_lists(past, forward, dt_util.DEFAULT_TIME_ZONE)
 
     async def async_get_events(
         self,
@@ -167,16 +189,28 @@ class ExchangeCalendarEntity(
     ) -> list[CalendarEvent]:
         """Return calendar events within a datetime range.
 
-        Used by the calendar view and automations. Ranges that fall fully
-        inside the coordinator's cached window are served from cache
-        (instant, no network round-trip). Anything else - e.g. past months -
-        is queried live from the server, so past and long-range browsing
-        keep working.
+        Used by the calendar view and automations. The cache covers the
+        whole current month view plus the configured days ahead, so the
+        month, week and day views of the current month are served from it
+        (instant, no network round-trip). Anything else - e.g. other
+        months - is queried live from the server, so past and long-range
+        browsing keep working.
         """
-        data = self.coordinator.data or {}
         if self._cache_covers(start_date, end_date):
-            raw_events = data.get(self._calendar_key, [])
+            raw_events = self._cached_events()
+            _LOGGER.debug(
+                "%s: %s - %s served from cache",
+                self.entity_id,
+                start_date,
+                end_date,
+            )
         else:
+            _LOGGER.debug(
+                "%s: %s - %s is not covered by the cache, querying the server",
+                self.entity_id,
+                start_date,
+                end_date,
+            )
             try:
                 raw_events = await hass.async_add_executor_job(
                     partial(
@@ -190,7 +224,7 @@ class ExchangeCalendarEntity(
                 _LOGGER.debug(
                     "Direct range query failed, falling back to coordinator cache"
                 )
-                raw_events = data.get(self._calendar_key, [])
+                raw_events = self._cached_events()
 
         tz = dt_util.DEFAULT_TIME_ZONE
         events = []
@@ -229,6 +263,8 @@ class ExchangeCalendarEntity(
             )
         )
 
+        # The change may concern an earlier day of the month.
+        self.coordinator.mark_past_stale()
         await self.coordinator.async_request_refresh()
 
     async def async_update_event(
@@ -257,6 +293,8 @@ class ExchangeCalendarEntity(
             )
         )
 
+        # The change may concern an earlier day of the month.
+        self.coordinator.mark_past_stale()
         await self.coordinator.async_request_refresh()
 
     async def async_delete_event(
@@ -279,6 +317,8 @@ class ExchangeCalendarEntity(
             )
         )
 
+        # The change may concern an earlier day of the month.
+        self.coordinator.mark_past_stale()
         await self.coordinator.async_request_refresh()
 
     @staticmethod

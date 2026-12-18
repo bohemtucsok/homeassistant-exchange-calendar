@@ -195,8 +195,8 @@ A kezdeti beállítás után módosíthatod az opciókat: **Beállítások** > *
 | Opció | Alapérték | Leírás |
 |--------|---------|---------|
 | Megjelenítendő naptárak | csak az elsődleges | A postafiók mely naptárai jelenjenek meg entitásként (többválasztós; mindegyik külön `calendar.*` entitás) |
-| Előrejelzett napok száma | 30 | A cache-elt előre eső ablak mérete, a mai nap kezdetétől számítva (30–90). Az ebbe eső kérések a cache-ből szolgálódnak ki |
-| Események maximális száma | 50 | Naptáranként a cache-elt ablak korlátja; az ennél több eseményű naptár élő lekérdezésre vált |
+| Előrejelzett napok száma | 30 | Meddig előre tárolja az eseményeket a gyorsítótár (30–90). Az aktuális hónapnézetet ezen felül mindig lefedi |
+| Események maximális száma | 50 | Naptáranként a gyorsítótár egy-egy szakaszára (a hónap korábbi napjai / közelgő események) vonatkozó korlát. Az ennél több eseményű naptár élő lekérdezésre vált — forgalmas naptárnál emeld |
 | Frissítési időköz | 5 perc | Milyen gyakran kérdezze le az Exchange szervert |
 | Csak olvasható mód | ki | Letiltja a létrehozást/módosítást/törlést az entitásokon |
 | Egyéni User-Agent | üres | Felülírja az `exchangelib` User-Agentet olyan szerverekhez, amelyek blokkolják (a HA példány összes EWS-kapcsolatára hat) |
@@ -225,8 +225,9 @@ A kezdeti beállítás után módosíthatod az opciókat: **Beállítások** > *
 - A korábbi hónapokat élőben kéri le a szerverről; ha ez nem sikerül, a panel csak a cache-elt (közelgő) eseményeket mutatja — nézd meg a HA naplót kapcsolati hibákért
 
 ### Lassú a naptárpanel vagy "nem tölthetők be az események"
-- A cache-elt ablakon belüli kérések azonnaliak; csak az azon kívüli tartományok (pl. korábbi hónapok) érik el élőben a szervert
-- Növeld az "Események maximális száma" értékét, ha egy zsúfolt naptár túllépi — különben az a naptár mindig élőben kérdez
+- Az aktuális hónap hónap-, hét- és napnézete a gyorsítótárból megy; csak más hónapok (pl. korábbi hónapok) érik el élőben a szervert
+- Növeld az "Események maximális száma" értékét, ha egy zsúfolt naptár túllépi — a napló figyelmeztet, amikor egy naptár eléri a korlátot, és a nézetei ilyenkor élőben kérdeznek
+- Hogy lásd, mi történik, kapcsold be az integráció debug-naplózását: minden naptárkérésről naplózza, hogy gyorsítótárból vagy élő lekérdezésből jött-e
 - Egyes szerverek korlátozzák vagy blokkolják az alapértelmezett `exchangelib` User-Agentet — állíts be egyénit a Beállításokban
 
 ## Biztonsági szempontok
@@ -239,7 +240,7 @@ A kezdeti beállítás után módosíthatod az opciókat: **Beállítások** > *
 
 ## Teljesítmény, robusztusság és extra attribútumok
 
-- **Cache-first naptárnézet** — az integráció egy előre eső esemény-ablakot tart fenn (a mai nap kezdetétől, `Előrejelzett napok száma` napra). Az ebbe az ablakba eső naptárpanel-kérések azonnal a cache-ből szolgálódnak ki, élő Exchange-hívás nélkül. Az ablakon kívüli tartományok (pl. korábbi hónapok) továbbra is élőben kérdeződnek le, így a múltbeli böngészés működik. Ha egy naptárban több esemény van, mint az `Események maximális száma`, az integráció arra a naptárra élő lekérdezésre vált — emeld a limitet a teljes cache-lefedettséghez.
+- **Cache-first naptárnézet** — az integráció a teljes aktuális hónapnézetet tárolja (a hónap 1-je előtti héttől), valamint az `Előrejelzett napok száma` szerinti közelgő napokat. Az aktuális hónap hónap-, hét- és napnézete azonnal a gyorsítótárból szolgálódik ki, élő Exchange-hívás nélkül, akkor is, ha a panel vagy egy naptárkártya nyitva marad. Más hónapok továbbra is élőben kérdeződnek le, így a múltbeli böngészés működik. A közelgő események minden frissítési időközben frissülnek; a hónap korábbi napjai 30 percenként és minden Home Assistantból végzett módosítás után. Ha egy naptárban egy tárolt szakaszon belül több esemény van, mint az `Események maximális száma`, a nézetei élő lekérdezésre váltanak — emeld a limitet a teljes lefedettséghez.
 - **Nincs villogás átmeneti hibánál** — ha egy naptár frissítése nem sikerül, az utoljára ismert események megmaradnak. Ha a szerver teljesen elérhetetlen, az entitások `unavailable` állapotba kerülnek, de az utolsó adatot megőrzik.
 - **Robusztus eseménykezelés** — a hibás Exchange-események (`end` a `start` előtt, egész napos esemény exkluzív vég nélkül, vegyes dátum/időpont határok, időzóna nélküli időbélyegek, túl hosszú tárgy) normalizálva vannak, így nem törik meg a naptár felületét.
 - **Extra attribútumok** — minden naptár-entitás kiteszi az aktuális/következő esemény `free_busy_status`, `sensitivity` és `categories` mezőit, ami értesítés-automatizmusokhoz hasznos.

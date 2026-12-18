@@ -200,8 +200,8 @@ After initial setup, you can modify these options via **Settings** > **Devices &
 | Option | Default | Description |
 |--------|---------|-------------|
 | Calendars to show | primary only | Which of the mailbox's calendars are exposed as entities (multi-select; each becomes its own `calendar.*` entity) |
-| Days to fetch ahead | 30 | Size of the cached forward window, counted from the start of the current day (30–90). Requests inside it are served from cache |
-| Maximum number of events | 50 | Per-calendar cap for the cached window; a calendar with more events falls back to live queries |
+| Days to fetch ahead | 30 | How far ahead events are cached (30–90). The cache always covers the whole current month view as well |
+| Maximum number of events | 50 | Per-calendar cap for each cached segment (earlier this month / upcoming). A calendar with more events falls back to live queries — raise it for busy calendars |
 | Update interval | 5 min | How often to poll the Exchange server |
 | Read-only mode | off | Disables create/update/delete on the entities |
 | Custom User-Agent | empty | Overrides the `exchangelib` User-Agent for servers that block it (applies to all EWS connections of this HA instance) |
@@ -230,8 +230,9 @@ After initial setup, you can modify these options via **Settings** > **Devices &
 - Past months are fetched live from the server; if that fails the panel shows only cached (upcoming) events — check the HA log for connection errors
 
 ### Calendar panel is slow or "cannot load events"
-- Requests inside the cached window are instant; only ranges outside it (e.g. past months) hit the server live
-- Raise "Maximum number of events" if a busy calendar exceeds it — otherwise that calendar always queries live
+- The month, week and day views of the current month are served from the cache; only other months (e.g. past months) hit the server live
+- Raise "Maximum number of events" if a busy calendar exceeds it — the log shows a warning when a calendar hits the cap, and its views then query live
+- To see what happens, enable debug logging for the integration: every calendar request is logged as served from cache or as a live query
 - Some servers throttle or block the default `exchangelib` User-Agent — set a custom one in Options
 
 ## Security Considerations
@@ -244,7 +245,7 @@ After initial setup, you can modify these options via **Settings** > **Devices &
 
 ## Performance, robustness & extra attributes
 
-- **Cache-first calendar view** — the integration keeps a forward window of events (from the start of the current day, for `Days to fetch ahead` days). Calendar panel requests that fall inside that window are served instantly from the cache, with no live Exchange call. Ranges outside it (e.g. past months) are still fetched live, so past browsing keeps working. If a calendar holds more events than `Maximum number of events`, the integration falls back to live queries for it — raise the limit for full cache coverage.
+- **Cache-first calendar view** — the integration caches the whole current month view (from a week before the 1st) plus the upcoming `Days to fetch ahead` days. The month, week and day views of the current month are served instantly from the cache, with no live Exchange call, also while the panel or a calendar card stays open. Other months are still fetched live, so past browsing keeps working. Upcoming events refresh every update interval; the earlier days of the month refresh every 30 minutes and after any change made from Home Assistant. If a calendar holds more events than `Maximum number of events` in a cached segment, its views fall back to live queries — raise the limit for full cache coverage.
 - **No flicker on transient errors** — if a calendar fails to refresh, its last known events are kept. If the server is completely unreachable, the entities become `unavailable` while retaining the last data.
 - **Robust event handling** — malformed Exchange events (`end` before `start`, all-day events without an exclusive end, mixed date/datetime bounds, naive timestamps, oversized subjects) are normalized so they no longer break the calendar UI.
 - **Extra attributes** — each calendar entity exposes `free_busy_status`, `sensitivity` and `categories` for its current/next event, handy for notification automations.
